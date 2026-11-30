@@ -12,7 +12,7 @@ export const SUPABASE_PUBLIC_KEY =
   'sb_publishable_Si7lcw6-ktLecI2mjEuRnw_v3afZyda';
 
 export const DEFAULT_BRIDGE_URL =
-  process.env.EXPO_PUBLIC_BRIDGE_URL || 'http://192.168.1.19:4000';
+  process.env.EXPO_PUBLIC_BRIDGE_URL || 'https://astra-iota-hazel.vercel.app';
 
 const BRIDGE_URL_STORAGE_KEY = 'astra_bridge_url';
 
