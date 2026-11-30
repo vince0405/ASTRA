@@ -30,6 +30,39 @@ export function buildApp({
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
+  app.get('/', async (_request, reply) => {
+    reply.type('text/html; charset=utf-8');
+    return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ASTRA Companion — Cloud Bridge API</title>
+  <style>
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:#0e091c; color:#f5f3ff; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+    .card { max-width:520px; width:100%; background:#1a1133; border:2px solid #8b5cf6; border-radius:20px; padding:28px; box-shadow:0 10px 30px rgba(109,40,217,0.35); }
+    h1 { margin:0 0 8px; font-size:24px; color:#f5f3ff; }
+    p { margin:0 0 16px; color:#c4b5fd; font-size:14px; line-height:1.5; }
+    .badge { display:inline-block; background:#2e1065; border:1px solid #a78bfa; color:#ddd6fe; padding:6px 12px; border-radius:999px; font-size:12px; font-weight:700; margin-bottom:16px; }
+    code { background:#120b24; color:#a78bfa; padding:3px 7px; border-radius:6px; font-size:13px; }
+    ul { margin:12px 0 0; padding-left:20px; color:#ede9fe; font-size:14px; line-height:1.8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">● LIVE ON VERCEL</div>
+    <h1>💜 ASTRA Companion Bridge API</h1>
+    <p>Cloud Sync &amp; Gemini Bridge for Ghost's Windows Desktop Pet &amp; Android Companion App.</p>
+    <ul>
+      <li>Health Check: <a href="/health" style="color:#a78bfa"><code>GET /health</code></a></li>
+      <li>Desktop Ingest: <code>POST /ingest</code> (Bearer JWT)</li>
+      <li>Companion Chat: <code>POST /chat</code> (Bearer JWT)</li>
+    </ul>
+  </div>
+</body>
+</html>`;
+  });
+
   app.get('/health', async () => ({
     status: 'ok',
     service: 'astra-bridge',
@@ -244,6 +277,7 @@ export function buildApp({
     const replyText = await replyGenerator({
       history: historyRows || [],
       userText: content,
+      systemInstruction: body.system_instruction,
     });
 
     const { data: assistantRows, error: assistantMsgError } =

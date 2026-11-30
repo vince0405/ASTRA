@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   StyleSheet,
   Text,
@@ -10,308 +9,271 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { getBridgeUrl, supabase } from '../lib/supabase';
-import { generateUuid } from '../lib/uuid';
 
-export default function ChatScreen({ session, conversation, onBack }) {
-  const [messages, setMessages] = useState([]);
+// Exact replica of ChatHistoryWindow in PersonalVPet.cs (lines 3278-3530)
+export default function ChatScreen({
+  config,
+  memory,
+  messages,
+  sending,
+  onSendMessage,
+  onClearChat,
+  onOpenSettings,
+  onBack,
+}) {
   const [inputText, setInputText] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
-  const [errorBanner, setErrorBanner] = useState('');
-
-  const loadMessages = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('messages')
-      .select('id, conversation_id, role, content, created_at, updated_at, deleted_at')
-      .eq('conversation_id', conversation.id)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true });
-
-    if (!error && data) {
-      setMessages(data);
-    }
-    setLoading(false);
-  }, [conversation.id]);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const listRef = useRef(null);
 
   useEffect(() => {
-    loadMessages();
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
-    const channel = supabase
-      .channel(`messages-${conversation.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'messages',
-          filter: `conversation_id=eq.${conversation.id}`,
-        },
-        () => {
-          loadMessages();
-        }
-      )
-      .subscribe();
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      showSub.remove();
+      hideSub.remove();
     };
-  }, [conversation.id, loadMessages]);
+  }, []);
 
-  async function handleSend() {
-    const content = inputText.trim();
-    if (!content || sending) return;
+  const totalMemories =
+    (memory.personalMemories?.length || 0) + (memory.todoNotes?.length || 0);
 
+  function handleSend() {
+    const text = inputText.trim();
+    if (!text || sending) return;
     setInputText('');
-    setSending(true);
-    setErrorBanner('');
-
-    const userMsgId = generateUuid();
-    const assistantMsgId = generateUuid();
-    const optimisticUserMsg = {
-      id: userMsgId,
-      conversation_id: conversation.id,
-      role: 'user',
-      content,
-      created_at: new Date().toISOString(),
-    };
-
-    setMessages((prev) => [...prev, optimisticUserMsg]);
-
-    try {
-      const bridgeUrl = await getBridgeUrl();
-      const response = await fetch(`${bridgeUrl}/chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          conversation_id: conversation.id,
-          message_id: userMsgId,
-          assistant_message_id: assistantMsgId,
-          content,
-          title:
-            conversation.title === 'New Chat with ASTRA'
-              ? content.slice(0, 60)
-              : conversation.title,
-        }),
-      });
-
-      if (!response.ok) {
-        const errPayload = await response.json().catch(() => ({}));
-        throw new Error(errPayload.message || `Bridge error ${response.status}`);
-      }
-
-      const result = await response.json();
-      if (result?.assistant_message) {
-        setMessages((prev) => {
-          const exists = prev.some((m) => m.id === result.assistant_message.id);
-          return exists ? prev : [...prev, result.assistant_message];
-        });
-      }
-    } catch (bridgeErr) {
-      // Direct Supabase upsert fallback so user message is never lost even if Bridge API is offline
-      await supabase
-        .from('messages')
-        .upsert(
-          {
-            id: userMsgId,
-            conversation_id: conversation.id,
-            role: 'user',
-            content,
-          },
-          { onConflict: 'id' }
-        );
-      setErrorBanner(
-        `Saved to Supabase; Bridge API unreachable (${bridgeErr.message}).`
-      );
-    } finally {
-      setSending(false);
-    }
-  }
-
-  async function handleSoftDeleteMessage(messageId) {
-    const nowIso = new Date().toISOString();
-    setMessages((prev) => prev.filter((m) => m.id !== messageId));
-    await supabase
-      .from('messages')
-      .update({ deleted_at: nowIso })
-      .eq('id', messageId);
+    onSendMessage(text);
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
+      style={[
+        styles.windowRoot,
+        { paddingBottom: keyboardHeight > 0 ? keyboardHeight : 0 },
+      ]}
     >
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={onBack}>
-          <Text style={styles.backButtonText}>← Chats</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          {conversation.title || 'Chat with ASTRA'}
-        </Text>
+      {/* Top Violet Header (Color.FromRgb(124, 58, 237)) */}
+      <View style={styles.headerBorder}>
+        <View style={styles.titleStack}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            💜 {config.petName} — Personal AI Companion
+          </Text>
+          <Text style={styles.subHeader} numberOfLines={1}>
+            Companion to {config.ownerName}  •  {totalMemories} Saved Memories  •  {config.enableVoiceTTS ? 'Voice Active' : 'Voice Muted'}
+          </Text>
+        </View>
+
+        <View style={styles.topBtnPanel}>
+          <TouchableOpacity style={styles.headerBtn} onPress={onClearChat}>
+            <Text style={styles.headerBtnText}>Clear Chat</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.headerBtn} onPress={onOpenSettings}>
+            <Text style={styles.headerBtnText}>⚙ Voice & Name</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.headerCloseBtn} onPress={onBack}>
+            <Text style={styles.headerBtnText}>✕</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {errorBanner ? (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorBannerText}>{errorBanner}</Text>
-        </View>
-      ) : null}
-
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#6c5ce7" />
-        </View>
-      ) : (
-        <FlatList
-          data={messages}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => {
-            const isUser = item.role === 'user';
-            return (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onLongPress={() => handleSoftDeleteMessage(item.id)}
+      {/* Messages ScrollViewer (#FAF5FF soft lavender background) */}
+      <FlatList
+        ref={listRef}
+        data={messages}
+        keyExtractor={(item, idx) => item.id || `msg-${idx}`}
+        contentContainerStyle={styles.messagesPanel}
+        onContentSizeChange={() =>
+          listRef.current?.scrollToEnd({ animated: true })
+        }
+        renderItem={({ item }) => {
+          const isUser = item.role === 'user' || item.Role === 'user';
+          const text = item.content ?? item.Text ?? '';
+          return (
+            <View
+              style={[
+                styles.bubble,
+                isUser ? styles.userBubble : styles.assistantBubble,
+              ]}
+            >
+              <Text
                 style={[
-                  styles.bubble,
-                  isUser ? styles.userBubble : styles.assistantBubble,
+                  styles.bubbleText,
+                  isUser ? styles.userBubbleText : styles.assistantBubbleText,
                 ]}
               >
-                <Text style={styles.roleLabel}>
-                  {isUser ? 'Ghost' : 'ASTRA ✨'}
-                </Text>
-                <Text style={styles.messageText}>{item.content}</Text>
-              </TouchableOpacity>
-            );
-          }}
-        />
-      )}
+                {text}
+              </Text>
+            </View>
+          );
+        }}
+      />
 
-      <View style={styles.inputRow}>
+      {/* Bottom Input Bar (White background, #D8B4FE top border, [🎤] [InputBox] [Send ✨]) */}
+      <View style={styles.bottomBorder}>
+        <TouchableOpacity style={styles.micBtn}>
+          <Text style={styles.micBtnText}>🎤</Text>
+        </TouchableOpacity>
+
         <TextInput
-          style={styles.input}
-          placeholder="Message ASTRA..."
-          placeholderTextColor="#7c859e"
+          style={styles.inputBox}
+          placeholder={`Message ${config.petName}...`}
+          placeholderTextColor="#94A3B8"
           value={inputText}
           onChangeText={setInputText}
           onSubmitEditing={handleSend}
+          editable={!sending}
         />
+
         <TouchableOpacity
-          style={styles.sendButton}
+          style={[styles.sendBtn, sending && styles.sendBtnDisabled]}
           onPress={handleSend}
           disabled={sending}
         >
-          <Text style={styles.sendButtonText}>{sending ? '...' : 'Send'}</Text>
+          <Text style={styles.sendBtnText}>
+            {sending ? 'Wait...' : 'Send ✨'}
+          </Text>
         </TouchableOpacity>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  windowRoot: {
     flex: 1,
     backgroundColor: '#0b0e17',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
+  headerBorder: {
     backgroundColor: '#151a28',
-    borderBottomWidth: 1,
     borderBottomColor: '#252e47',
+    borderBottomWidth: 1,
+    paddingTop: 46,
+    paddingBottom: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  backButton: {
-    paddingVertical: 6,
-    paddingRight: 14,
-  },
-  backButtonText: {
-    color: '#a29bfe',
-    fontSize: 15,
-    fontWeight: '600',
+  titleStack: {
+    flex: 1,
+    marginRight: 8,
   },
   headerTitle: {
-    flex: 1,
-    color: '#f4f7ff',
-    fontSize: 17,
+    color: '#F4F7FF',
     fontWeight: '700',
+    fontSize: 15.5,
   },
-  errorBanner: {
-    backgroundColor: '#3a2029',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  subHeader: {
+    color: '#A29BFE',
+    fontSize: 11.5,
+    marginTop: 2,
   },
-  errorBannerText: {
-    color: '#ff9aa2',
-    fontSize: 12,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
+  topBtnPanel: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
   },
-  listContent: {
+  headerBtn: {
+    backgroundColor: '#232c44',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  headerCloseBtn: {
+    backgroundColor: '#6C5CE7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  headerBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  messagesPanel: {
     padding: 14,
   },
   bubble: {
-    maxWidth: '82%',
     borderRadius: 14,
-    padding: 12,
-    marginBottom: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginVertical: 5,
+    maxWidth: '84%',
   },
   userBubble: {
     alignSelf: 'flex-end',
-    backgroundColor: '#6c5ce7',
+    backgroundColor: '#6C5CE7',
   },
   assistantBubble: {
     alignSelf: 'flex-start',
     backgroundColor: '#192033',
-    borderWidth: 1,
     borderColor: '#293452',
+    borderWidth: 1,
   },
-  roleLabel: {
-    fontSize: 11,
-    color: '#cbd5f0',
-    marginBottom: 4,
-    fontWeight: '600',
+  bubbleText: {
+    fontSize: 14.5,
+    lineHeight: 20,
   },
-  messageText: {
-    color: '#ffffff',
-    fontSize: 15,
-    lineHeight: 21,
+  userBubbleText: {
+    color: '#FFFFFF',
   },
-  inputRow: {
-    flexDirection: 'row',
-    padding: 12,
+  assistantBubbleText: {
+    color: '#F4F7FF',
+  },
+  bottomBorder: {
     backgroundColor: '#151a28',
-    borderTopWidth: 1,
     borderTopColor: '#252e47',
+    borderTopWidth: 1,
+    padding: 12,
+    flexDirection: 'row',
     alignItems: 'center',
   },
-  input: {
-    flex: 1,
-    backgroundColor: '#0e121d',
-    color: '#f4f7ff',
-    borderRadius: 10,
-    paddingHorizontal: 14,
+  micBtn: {
+    backgroundColor: '#232c44',
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#27314d',
-    marginRight: 10,
-  },
-  sendButton: {
-    backgroundColor: '#6c5ce7',
-    paddingHorizontal: 18,
-    paddingVertical: 11,
     borderRadius: 10,
+    marginRight: 8,
   },
-  sendButtonText: {
-    color: '#ffffff',
+  micBtnText: {
+    color: '#A29BFE',
     fontWeight: '700',
+    fontSize: 15,
+  },
+  inputBox: {
+    flex: 1,
+    fontSize: 14.5,
+    color: '#F4F7FF',
+    backgroundColor: '#0e121d',
+    borderColor: '#27314d',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  sendBtn: {
+    backgroundColor: '#6C5CE7',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginLeft: 8,
+  },
+  sendBtnDisabled: {
+    opacity: 0.65,
+  },
+  sendBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });

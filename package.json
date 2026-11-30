@@ -1,0 +1,16 @@
+{
+  "name": "astra-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm test --prefix bridge",
+    "start": "npm start --prefix bridge"
+  },
+  "dependencies": {
+    "@fastify/cors": "10.0.2",
+    "@supabase/supabase-js": "2.49.1",
+    "dotenv": "16.4.7",
+    "fastify": "5.2.1"
+  }
+}

@@ -1,7 +1,11 @@
-const SYSTEM_INSTRUCTION =
-  "You are ASTRA, Ghost's personal AI companion (living both on the Windows desktop and Android phone). Keep replies warm, concise, witty, and helpful.";
+const DEFAULT_SYSTEM_INSTRUCTION =
+  "You are ASTRA, Ghost's close personal friend and AI companion (living on both Windows desktop and Android phone). Speak like a real, emotionally intelligent human friend—warm, perceptive, naturally conversational, and witty. Use contractions, notice emotional cues, never use robotic phrases like 'How can I assist you today?' or 'As an AI', and keep casual replies to 1-3 natural spoken sentences unless asked for detailed code or explanations.";
 
-export async function generateAstraReply({ history = [], userText }) {
+export async function generateAstraReply({
+  history = [],
+  userText,
+  systemInstruction,
+}) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
 
@@ -38,11 +42,18 @@ export async function generateAstraReply({ history = [], userText }) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: SYSTEM_INSTRUCTION }],
+        parts: [
+          {
+            text:
+              (typeof systemInstruction === 'string' &&
+                systemInstruction.trim()) ||
+              DEFAULT_SYSTEM_INSTRUCTION,
+          },
+        ],
       },
       contents,
       generationConfig: {
-        temperature: 0.7,
+        temperature: 0.8,
         maxOutputTokens: 1024,
       },
     }),
