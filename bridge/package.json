@@ -1,0 +1,17 @@
+{
+  "name": "astra-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/server.test.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "10.0.2",
+    "@supabase/supabase-js": "2.49.1",
+    "dotenv": "16.4.7",
+    "fastify": "5.2.1"
+  }
+}

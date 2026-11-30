@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "ASTRA Companion",
+    "slug": "astra-companion",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.ghost.astra"
+    }
+  }
+}
