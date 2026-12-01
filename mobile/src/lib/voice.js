@@ -34,6 +34,7 @@ export const VOICE_PRESETS = [
 ];
 
 let cachedBestVoiceIdentifier = null;
+let voiceResolved = false;
 
 // Clean markdown and emoji symbols so TTS sounds like a natural human child speaking
 export function cleanTextForHumanSpeech(rawText) {
@@ -48,29 +49,33 @@ export function cleanTextForHumanSpeech(rawText) {
 }
 
 export async function getBestHumanVoice() {
-  if (cachedBestVoiceIdentifier) return cachedBestVoiceIdentifier;
+  if (voiceResolved) return cachedBestVoiceIdentifier;
   try {
     const voices = await Speech.getAvailableVoicesAsync();
+    voiceResolved = true;
     if (!voices || voices.length === 0) return null;
 
-    const enVoices = voices.filter((v) =>
-      /^en[-_]/i.test(v.language || '')
-    );
-    const pool = enVoices.length > 0 ? enVoices : voices;
+    // Never pick Android "-network" voices — they silently fail when selected explicitly
+    const localEnglish = voices.filter((v) => {
+      const id = `${v.identifier || ''} ${v.name || ''}`.toLowerCase();
+      return (
+        /^en[-_]/i.test(v.language || '') &&
+        !id.includes('network') &&
+        /-local\b/i.test(id)
+      );
+    });
 
-    // Prefer lighter/younger female neural voices on Android (tpf, sfg, iob, iol)
-    const scored = pool.map((v) => {
+    if (localEnglish.length === 0) {
+      cachedBestVoiceIdentifier = null;
+      return null;
+    }
+
+    const scored = localEnglish.map((v) => {
       const id = `${v.identifier || ''} ${v.name || ''}`.toLowerCase();
       let score = 0;
       if (/en[-_]us/i.test(v.language || '')) score += 20;
-      if (
-        v.quality === Speech.VoiceQuality?.Enhanced ||
-        /enhanced|neural|natural|network/i.test(id)
-      ) {
-        score += 35;
-      }
       if (/tpf|sfg|iob|iol|ana|ava|aria|jenny|samantha|female/i.test(id)) {
-        score += 25;
+        score += 30;
       }
       return { voice: v, score };
     });
@@ -83,13 +88,19 @@ export async function getBestHumanVoice() {
   }
 }
 
-export async function speakHumanReply(text, config = {}, force = false) {
+export async function speakHumanReply(
+  text,
+  config = {},
+  force = false,
+  onStatus = null
+) {
   if (!text || (!config.enableVoiceTTS && !force)) return;
   const cleaned = cleanTextForHumanSpeech(text);
   if (!cleaned) return;
 
   try {
-    Speech.stop();
+    await Speech.stop().catch(() => {});
+
     const preset =
       VOICE_PRESETS.find((p) => p.id === config.neuralAnimeVoiceId) ||
       VOICE_PRESETS[0];
@@ -106,15 +117,42 @@ export async function speakHumanReply(text, config = {}, force = false) {
     const bestVoice =
       config.deviceVoiceIdentifier || (await getBestHumanVoice());
 
-    const options = {
-      language: 'en-US',
+    const baseOptions = {
+      language: 'en',
       pitch,
       rate,
+      volume: 1.0,
     };
-    if (bestVoice) {
-      options.voice = bestVoice;
-    }
+
+    const options = {
+      ...baseOptions,
+      ...(bestVoice ? { voice: bestVoice } : {}),
+      onStart: () => onStatus?.('🔊 Speaking...'),
+      onDone: () => onStatus?.('✅ Voice played!'),
+      onError: (err) => {
+        if (bestVoice) {
+          cachedBestVoiceIdentifier = null;
+          voiceResolved = true;
+          onStatus?.('⚠️ Retrying with default system voice...');
+          Speech.speak(cleaned, {
+            ...baseOptions,
+            onStart: () => onStatus?.('🔊 Speaking (default voice)...'),
+            onDone: () => onStatus?.('✅ Voice played!'),
+            onError: (fallbackErr) =>
+              onStatus?.(
+                `❌ TTS error: ${fallbackErr?.message || 'Check Android TTS engine'}`
+              ),
+          });
+        } else {
+          onStatus?.(
+            `❌ TTS error: ${err?.message || 'Check Android TTS engine'}`
+          );
+        }
+      },
+    };
 
     Speech.speak(cleaned, options);
-  } catch {}
+  } catch (err) {
+    onStatus?.(`❌ TTS exception: ${err?.message || 'Unknown error'}`);
+  }
 }

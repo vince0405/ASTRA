@@ -57,6 +57,7 @@ export default function SettingsScreen({
   const [alwaysOnTop, setAlwaysOnTop] = useState(config.alwaysOnTop !== false);
   const [autoMove, setAutoMove] = useState(Boolean(config.autoMove));
   const [bridgeUrlInput, setBridgeUrlInput] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState('');
   const [testStatusText, setTestStatusText] = useState(
     '✅ Personal AI & Voice Ready!'
   );
@@ -67,6 +68,7 @@ export default function SettingsScreen({
 
   function handleTestVoice() {
     const sample = `Hi ${ownerName.trim()}! I'm ${petName.trim()}, your personal AI companion. How is your day going?`;
+    setVoiceStatus('⏳ Initializing TTS...');
     speakHumanReply(
       sample,
       {
@@ -76,7 +78,8 @@ export default function SettingsScreen({
         animeVoicePitchFactor: pitchFactor,
         voiceRate,
       },
-      true
+      true,
+      setVoiceStatus
     );
   }
 
@@ -204,6 +207,11 @@ export default function SettingsScreen({
             >
               <Text style={styles.testVoiceBtnText}>🔊 Test Her Voice</Text>
             </TouchableOpacity>
+            {voiceStatus ? (
+              <Text style={styles.testStatusText} numberOfLines={2}>
+                {voiceStatus}
+              </Text>
+            ) : null}
           </View>
 
           <Text style={styles.label}>
@@ -502,6 +510,8 @@ const styles = StyleSheet.create({
   },
   voiceActionRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     marginTop: 4,
     marginBottom: 6,
   },

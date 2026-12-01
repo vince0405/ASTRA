@@ -227,12 +227,15 @@ export default function PetCompanionScreen({
     return () => clearInterval(timer);
   }, []);
 
-  // Speak startup greeting on mount
+  // Speak startup greeting after a brief delay so Android's TTS engine finishes binding
   useEffect(() => {
-    speakAloud(
-      `Hi ${config.ownerName}! I'm ${config.petName}, your personal AI companion. Tap on me or type below anytime to talk!`
-    );
+    const startTimer = setTimeout(() => {
+      speakAloud(
+        `Hi ${config.ownerName}! I'm ${config.petName}, your personal AI companion. Tap on me or type below anytime to talk!`
+      );
+    }, 700);
     return () => {
+      clearTimeout(startTimer);
       Speech.stop();
     };
   }, []);
