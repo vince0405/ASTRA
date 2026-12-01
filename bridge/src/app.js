@@ -21,8 +21,9 @@ export function buildApp({
   authVerifier = verifyBearerToken,
   replyGenerator = generateAstraReply,
   logger = true,
+  fastifyFactory = Fastify,
 } = {}) {
-  const app = Fastify({ logger });
+  const app = fastifyFactory({ logger });
 
   app.register(cors, {
     origin: true,
