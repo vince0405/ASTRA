@@ -82,10 +82,19 @@ test('Bridge API /health, JWT auth, /ingest (role mapping + idempotent upsert), 
     replyGenerator: async ({ userText }) => `Echo from ASTRA: ${userText}`,
   });
 
-  // 1. /health
+  // 1. /health, /, and /download
   const healthRes = await app.inject({ method: 'GET', url: '/health' });
   assert.equal(healthRes.statusCode, 200);
   assert.equal(healthRes.json().status, 'ok');
+
+  const homeRes = await app.inject({ method: 'GET', url: '/' });
+  assert.equal(homeRes.statusCode, 200);
+  assert.match(homeRes.body, /Download ASTRA Android APK/);
+  assert.match(homeRes.body, /href="\/download"/);
+
+  const downloadRes = await app.inject({ method: 'GET', url: '/download' });
+  assert.equal(downloadRes.statusCode, 302);
+  assert.match(downloadRes.headers.location, /\.apk$/);
 
   // 2. Unauthorized check
   const unauthRes = await app.inject({

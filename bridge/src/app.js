@@ -7,6 +7,9 @@ import { generateAstraReply } from './gemini.js';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const DEFAULT_APK_URL =
+  'https://expo.dev/artifacts/eas/xPca18Rz5f6JKOnsVmUuvlaJi2U5w1mRBPvy-E_sNTg.apk';
+
 export function normalizeRole(role) {
   if (role === 'model' || role === 'assistant') return 'assistant';
   if (role === 'user') return 'user';
@@ -45,6 +48,9 @@ export function buildApp({
     h1 { margin:0 0 8px; font-size:24px; color:#f5f3ff; }
     p { margin:0 0 16px; color:#c4b5fd; font-size:14px; line-height:1.5; }
     .badge { display:inline-block; background:#2e1065; border:1px solid #a78bfa; color:#ddd6fe; padding:6px 12px; border-radius:999px; font-size:12px; font-weight:700; margin-bottom:16px; }
+    .btn { display:block; text-align:center; background:#7c3aed; color:#ffffff; text-decoration:none; font-weight:700; font-size:15px; padding:13px 18px; border-radius:12px; margin:16px 0 8px; box-shadow:0 4px 14px rgba(124,58,237,0.45); }
+    .btn:hover { background:#6d28d9; }
+    .note { color:#a78bfa; font-size:12.5px; margin:0 0 18px; text-align:center; }
     code { background:#120b24; color:#a78bfa; padding:3px 7px; border-radius:6px; font-size:13px; }
     ul { margin:12px 0 0; padding-left:20px; color:#ede9fe; font-size:14px; line-height:1.8; }
   </style>
@@ -54,7 +60,10 @@ export function buildApp({
     <div class="badge">● LIVE ON VERCEL</div>
     <h1>💜 ASTRA Companion Bridge API</h1>
     <p>Cloud Sync &amp; Gemini Bridge for Ghost's Windows Desktop Pet &amp; Android Companion App.</p>
+    <a class="btn" href="/download">⬇ Download ASTRA Android APK (v1.0.0)</a>
+    <p class="note">Open this page on your Android phone, tap Download, and install the APK.</p>
     <ul>
+      <li>Android APK: <a href="/download" style="color:#a78bfa"><code>GET /download</code></a></li>
       <li>Health Check: <a href="/health" style="color:#a78bfa"><code>GET /health</code></a></li>
       <li>Desktop Ingest: <code>POST /ingest</code> (Bearer JWT)</li>
       <li>Companion Chat: <code>POST /chat</code> (Bearer JWT)</li>
@@ -62,6 +71,16 @@ export function buildApp({
   </div>
 </body>
 </html>`;
+  });
+
+  app.get('/download', async (_request, reply) => {
+    const apkUrl = process.env.ASTRA_APK_URL?.trim() || DEFAULT_APK_URL;
+    return reply.redirect(apkUrl, 302);
+  });
+
+  app.get('/download/android', async (_request, reply) => {
+    const apkUrl = process.env.ASTRA_APK_URL?.trim() || DEFAULT_APK_URL;
+    return reply.redirect(apkUrl, 302);
   });
 
   app.get('/health', async () => ({
